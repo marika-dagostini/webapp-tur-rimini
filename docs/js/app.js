@@ -70,7 +70,7 @@ function median(arr) { const s = arr.filter(Number.isFinite).sort((a, b) => a - 
 
 // ------------------------------------------------------------------ stato
 const S = { stat: "median", y: "all", m: "all", w: "all", fixed: false, maxDist: 3000, op: 0.9, base: "light",
-            px: null, tsYear: "all", log: true };
+            px: null, tsYear: "all", log: true, tsFixed: false };
 let META, N, G, gridIdx, stTimes = {}, blockCache = {}, statsCache = {};
 let map, overlay, canvas, ctx2d, comuniLayer, selRect, baseLayer;
 let curVals = null, curRange = [0, 1], tsChart = null, charts = {};
@@ -95,19 +95,42 @@ function writeHash() {
 }
 
 // ------------------------------------------------------------------ dati
+// Dati: fetch() da server; da file:// (doppio clic) il browser blocca fetch, quindi
+// si caricano le copie data_js/*.js (generate da python/04_local_js.py) con <script>.
+const LOCAL = location.protocol === "file:" || /[?&]local\b/.test(location.search); // ?local per provarlo da server
+const localWait = {};
+window.TURDATA = (path, payload) => { const w = localWait[path]; if (w) { delete localWait[path]; w(payload); } };
+function loadLocal(path) {
+  return new Promise((resolve, reject) => {
+    localWait[path] = resolve;
+    const s = document.createElement("script");
+    s.src = `data_js/${path}.js`;
+    s.onload = () => s.remove();
+    s.onerror = () => { delete localWait[path]; s.remove(); reject(new Error(path)); };
+    document.head.appendChild(s);
+  });
+}
+function loadJson(path) {
+  return LOCAL ? loadLocal(path) : fetch(`data/${path}`).then((r) => { if (!r.ok) throw new Error(path); return r.json(); });
+}
+function loadBin(path) {
+  if (!LOCAL) return fetch(`data/${path}`).then((r) => { if (!r.ok) throw new Error(path); return r.arrayBuffer(); }).then((b) => new Uint16Array(b));
+  return loadLocal(path).then((b64) => {
+    const bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Uint16Array(u8.buffer);
+  });
+}
 async function loadStats(y, m, w = "all") {
   const key = w === "all" ? `${y}_${m}` : `${y}_w${String(w).padStart(2, "0")}`;
   if (!statsCache[key]) {
-    statsCache[key] = fetch(`data/stats/${key}.bin`).then((r) => {
-      if (!r.ok) throw new Error(key);
-      return r.arrayBuffer();
-    }).then((b) => new Uint16Array(b));
+    statsCache[key] = loadBin(`stats/${key}.bin`);
   }
   return statsCache[key];
 }
 async function loadBlock(b) {
   if (!blockCache[b.id]) {
-    blockCache[b.id] = fetch(`data/series/b${b.id}.bin`).then((r) => r.arrayBuffer()).then((x) => new Uint16Array(x));
+    blockCache[b.id] = loadBin(`series/b${b.id}.bin`);
   }
   return blockCache[b.id];
 }
@@ -353,6 +376,7 @@ function initControls() {
     $("ts").classList.add("hidden"); S.px = null; if (selRect) map.removeLayer(selRect); writeHash();
   };
   $("chk-log").onchange = (e) => { S.log = e.target.checked; drawTs(); };
+  $("chk-tsfixed").onchange = (e) => { S.tsFixed = e.target.checked; drawTs(); };
 }
 
 // ------------------------------------------------------------------ serie storica
@@ -421,8 +445,15 @@ function drawTs() {
   const labels = idx.map((t) => META.dates[t]);
   const data = idx.map((t) => (Number.isFinite(tsVals[t]) ? tsVals[t] : null));
   const fin = data.filter((x) => x !== null);
-  const ymin = S.log ? Math.max(0.1, Math.min(...fin, 1) * 0.8) : 0;
-  const ymax = Math.max(...fin, 5) * (S.log ? 1.4 : 1.08);
+  let ymin = S.log ? Math.max(0.1, Math.min(...fin, 1) * 0.8) : 0;
+  let ymax = Math.max(...fin, 5) * (S.log ? 1.4 : 1.08);
+  if (S.tsFixed) {
+    // stesso asse per tutti i pixel/periodi: range globale dei dati, arrotondato a valori "tondi"
+    const [vmin, vmax] = META.value_range || [0.1, 1000];
+    const p10 = (v) => 10 ** Math.floor(Math.log10(v));
+    ymax = Math.ceil(vmax / p10(vmax)) * p10(vmax);          // es. 2521 -> 3000
+    ymin = S.log ? Math.floor(vmin / p10(vmin)) * p10(vmin) : 0; // es. 0.32 -> 0.3
+  }
   const cfg = {
     type: "line",
     data: { labels, datasets: [{
@@ -444,7 +475,7 @@ function drawTs() {
              grid: { display: false } },
         y: { type: S.log ? "logarithmic" : "linear", min: ymin, max: ymax,
              title: { display: true, text: "TUR (FNU)" }, grid: { color: "#eee" },
-             ticks: { callback: (v) => ([0.1, 0.2, 0.5, 1, 2, 4, 5, 10, 25, 50, 100, 200, 500, 1000, 2000].includes(+v) || !S.log ? fmt(+v) : "") } },
+             ticks: { callback: (v) => ([0.1, 0.2, 0.5, 1, 2, 4, 5, 10, 25, 50, 100, 200, 500, 1000, 3000].includes(+v) || !S.log ? (+v).toLocaleString("it-IT", { maximumFractionDigits: 1 }) : "") } },
       },
     },
     plugins: [bandsPlugin],
@@ -605,9 +636,9 @@ function drawProfile() {
 async function main() {
   readHash();
   try {
-    META = await fetch("data/meta.json").then((r) => r.json());
+    META = await loadJson("meta.json");
   } catch (e) {
-    $("loading").innerHTML = "Impossibile leggere <code>data/meta.json</code>.<br>Apri la pagina da un server web (GitHub Pages o <code>python -m http.server</code>), non con doppio clic sul file.";
+    $("loading").innerHTML = `Impossibile leggere i dati (<code>${LOCAL ? "data_js/meta.json.js" : "data/meta.json"}</code>).`;
     return;
   }
   N = META.n_pixels; G = META.grid;
@@ -618,7 +649,7 @@ async function main() {
   $("info-dates").textContent = `${META.dates.length} date in tutto (${ny}; il 2026 arriva al ${META.date_range[1].split("-").reverse().join("/")})`;
   initMap();
   initControls();
-  fetch("data/comuni_rn.geojson").then((r) => r.json()).then((gj) => {
+  loadJson("comuni_rn.geojson").then((gj) => {
     comuniLayer = L.geoJSON(gj, {
       style: { color: "#47237c", weight: 1.2, fill: false, opacity: 0.8 },
       interactive: false,
