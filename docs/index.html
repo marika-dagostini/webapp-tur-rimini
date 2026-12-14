@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torbidità (TUR) lungo la costa riminese · Copernicus Marine L4</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="map"></div>
+
+<!-- barra laterale sinistra -->
+<nav id="sidebar">
+  <button class="sb-btn" data-panel="info" title="Informazioni sui dati">i</button>
+  <button class="sb-btn" data-panel="charts" title="Grafici di sintesi">
+    <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>
+  </button>
+  <button class="sb-btn sb-bottom" data-panel="contacts" title="Contatti">
+    <svg viewBox="0 0 24 24" width="20" height="20"><rect x="2.5" y="5" width="19" height="14" rx="2" fill="currentColor"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5" stroke="#1f6f8b" stroke-width="1.8" fill="none" stroke-linejoin="round"/></svg>
+  </button>
+</nav>
+
+<!-- titolo -->
+<header id="titlecard">
+  <h1>Torbidità dell'acqua (TUR) lungo la costa riminese</h1>
+  <p>Copernicus Marine, prodotto L4 giornaliero ad alta risoluzione (~100 m) · <br> Giugno-settembre <span id="yr-range"></span> · pixel entro 3 km dalla costa</p>
+</header>
+
+<!-- pannello controlli -->
+<aside id="panel">
+  <div class="panel-head">
+    <span>Livello sulla mappa</span>
+    <button id="panel-toggle" title="Riduci">−</button>
+  </div>
+  <div class="panel-body">
+    <label class="fld">Variabile
+      <select id="sel-stat">
+        <optgroup label="Statistiche di TUR (FNU)">
+          <option value="mean">Media</option>
+          <option value="median" selected>Mediana</option>
+          <option value="sd">Deviazione standard</option>
+        </optgroup>
+        <optgroup label="Disponibilità del dato">
+          <option value="missing">% di dati mancanti</option>
+          <option value="n">N. osservazioni</option>
+        </optgroup>
+        <optgroup label="% di giorni per fascia di torbidità">
+          <option value="lt4">&lt; 4 FNU · acqua limpida / calma</option>
+          <option value="c4_25">4-25 FNU · variabilità costiera normale</option>
+          <option value="c25_50">25-50 FNU · intermedia</option>
+          <option value="ge50">≥ 50 FNU · mareggiate, piene e fioriture</option>
+        </optgroup>
+        <optgroup label="Geografia">
+          <option value="dist">Distanza dalla costa (m)</option>
+        </optgroup>
+      </select>
+    </label>
+    <div class="row2">
+      <label class="fld">Anno <select id="sel-year"></select></label>
+      <label class="fld">Mese <select id="sel-month"></select></label>
+    </div>
+    <label class="fld">Settimana <span class="muted" style="font-size:11px">(lunedì-domenica; scegli prima un anno)</span>
+      <select id="sel-week"></select>
+    </label>
+    <div id="period-note" class="note"></div>
+
+    <label class="chk" id="fixed-wrap"><input type="checkbox" id="chk-fixed"> Scala fissa (confrontabile tra periodi)</label>
+
+    <div id="legend"></div>
+
+    <label class="fld">Distanza dalla costa
+      <div class="range-row">
+        <input type="range" id="rng-dist" min="100" max="3000" step="100" value="3000">
+        <span id="rng-dist-lab">≤ 3000 m</span>
+      </div>
+    </label>
+    <label class="fld">Opacità
+      <input type="range" id="rng-op" min="0.1" max="1" step="0.05" value="0.9">
+    </label>
+    <label class="fld">Mappa di base
+      <select id="sel-base">
+        <option value="light">Esri grigio chiaro</option>
+        <option value="osm">OpenStreetMap</option>
+        <option value="sat">Esri immagini satellitari</option>
+      </select>
+    </label>
+    <label class="chk"><input type="checkbox" id="chk-comuni" checked> Confini comunali (provincia di Rimini)</label>
+    <p class="hint">Clicca su un pixel per vederne la serie storica: le date del periodo scelto sono evidenziate in giallo.</p>
+  </div>
+</aside>
+
+<!-- serie storica del pixel -->
+<section id="ts" class="hidden">
+  <div class="ts-head">
+    <div>
+      <strong id="ts-title">Pixel</strong>
+      <span id="ts-sub" class="muted"></span>
+    </div>
+    <div class="ts-tools">
+      <div id="ts-years" class="seg"></div>
+      <label class="chk"><input type="checkbox" id="chk-log" checked> Scala log</label>
+      <button id="ts-close" title="Chiudi">×</button>
+    </div>
+  </div>
+  <div class="ts-body">
+    <div class="ts-chart"><canvas id="ts-canvas"></canvas></div>
+    <div class="ts-table" id="ts-table"></div>
+  </div>
+</section>
+
+<!-- pannelli modali -->
+<section id="info" class="drawer hidden">
+  <button class="drawer-close" title="Chiudi">×</button>
+  <h2>I dati</h2>
+  <p><b>Variabile.</b> Torbidità dell'acqua (TUR, in FNU) dal prodotto Copernicus Marine
+    <i>Mediterranean Sea, Bio-Geo-Chemical, L4, daily, high resolution (~100 m)</i>, mesi da giugno a settembre. Valori originali.</p>
+  <p><b>Area.</b> Sono mostrati i pixel di mare entro <b>3 km dalla costa</b> e al largo dei comuni costieri della
+    provincia di Rimini (Bellaria-Igea Marina, Rimini, Riccione, Misano Adriatico, Cattolica): a ogni pixel è
+    assegnato il comune più vicino (ISTAT).</p>
+  <p><b>Distanza dalla costa.</b> Distanza in metri (ETRS89 / UTM 32N) dal centro del pixel al bordo dell'unione dei
+    poligoni comunali. È negativa per i pochi pixel il cui centro cade dentro i poligoni: la linea di riva dello
+    shapefile e la maschera del satellite differiscono di qualche decina di metri.</p>
+  <p><b>Dati mancanti.</b> Nel file i dati mancanti sono righe assenti. La % di mancanti di un pixel è calcolata sulle
+    date presenti nel file (giorni con almeno un pixel TUR valido nel riquadro): <span id="info-dates"></span>.
+    </p>
+  <h3>Fasce di torbidità</h3>
+  <table class="cls-table">
+    <thead><tr><th>Fascia</th><th>TUR (FNU)</th><th>Descrizione</th></tr></thead>
+    <tbody>
+      <tr><td><span class="sw" style="background:var(--c0)"></span>Acqua limpida / calma</td><td>&lt; 4</td>
+        <td>Giornate estive con mare calmo e bassa portata dei fiumi. Secondo gli studi di validazione con la boa
+          CNR-ISMAR E1 al largo di Rimini (<a href="https://doi.org/10.3389/fmars.2026.1913182">Niroumand-Jadidi et al., 2026</a>), sotto 4 FNU i prodotti satellitari sono più affidabili.</td></tr>
+      <tr><td><span class="sw" style="background:var(--c1)"></span>Variabilità costiera normale</td><td>4-25</td>
+        <td>Molto comune sulla riva riminese: fondali sabbiosi bassi rimescolati dalle onde, maree e correnti costiere
+          verso sud che portano sedimenti del Po e dei fiumi locali (Marecchia).</td></tr>
+      <tr><td><span class="sw" style="background:var(--c2)"></span>Intermedia</td><td>25-50</td>
+        <td>Fascia di passaggio, aggiunta per coprire tutti i valori.</td></tr>
+      <tr><td><span class="sw" style="background:var(--c3)"></span>Mareggiate, piene e fioriture</td><td>≥ 50</td>
+        <td>Dopo forti piogge in Emilia-Romagna o eventi di Bora, pennacchi di sedimento e fioriture di fitoplancton o
+          mucillagine portano la torbidità a decine o centinaia di FNU.</td></tr>
+    </tbody>
+  </table>
+  <h3>Come si usa</h3>
+  <ul>
+    <li>Scegli variabile, anno e mese nel pannello a destra: «Tutti» combina tutti gli anni o tutti i mesi.</li>
+    <li>Passa sopra un pixel per leggere il valore, cliccalo per la serie storica con il riepilogo per anno.</li>
+    <li>Il pulsante <b>grafici</b> a sinistra apre i riepiloghi della fascia entro 100 m dalla costa: dati mancanti e fasce di torbidità per anno e mese, profilo con la distanza dalla costa.</li>
+    <li>L'indirizzo della pagina conserva la vista corrente: si può copiare e condividere.</li>
+  </ul>
+</section>
+
+<section id="contacts" class="drawer hidden">
+  <button class="drawer-close" title="Chiudi">×</button>
+  <h2>Contatti</h2>
+  <div class="contact">
+    <p>Corresponding author:</p>
+    <p><strong>Marika D'Agostini</strong></p>
+    <p><em>Department of Statistical Sciences "Paolo Fortunati"<br>University of Bologna</em></p>
+    <p><a href="mailto:marika.dagostini2@unibo.it">marika.dagostini2@unibo.it</a></p>
+    <img src="img/qr.png" width="120" height="120" alt="QR code">
+  </div>
+</section>
+
+<section id="charts" class="drawer wide hidden">
+  <button class="drawer-close" title="Chiudi">×</button>
+  <h2>Riepilogo della fascia costiera <span class="muted" id="charts-sub"></span></h2>
+  <p class="muted" style="margin:-4px 0 14px;font-size:12.5px">Tutti i grafici usano solo i pixel il cui centro è entro 100 m dalla costa.</p>
+  <div class="grid2">
+    <figure>
+      <figcaption>% di dati mancanti per anno</figcaption>
+      <div class="cbox"><canvas id="c-miss-year"></canvas></div>
+    </figure>
+    <figure>
+      <figcaption>% di dati mancanti per anno e mese</figcaption>
+      <div id="miss-heat" class="heat"></div>
+    </figure>
+    <figure>
+      <figcaption>% di osservazioni per fascia di torbidità, per anno</figcaption>
+      <div class="cbox"><canvas id="c-cls-year"></canvas></div>
+    </figure>
+    <figure>
+      <figcaption>% di osservazioni per fascia di torbidità, per anno e mese</figcaption>
+      <div class="cbox"><canvas id="c-cls-ym"></canvas></div>
+    </figure>
+    <figure class="span2">
+      <figcaption>Profilo con la distanza dalla costa: <span id="prof-lab"></span>
+        <span class="muted">(mediana tra i pixel della fascia, banda = 25°-75° percentile)</span></figcaption>
+      <div class="cbox"><canvas id="c-profile"></canvas></div>
+    </figure>
+    <figure class="span2">
+      <figcaption>Copertura giornaliera: % di pixel costieri con un valore valido, per data</figcaption>
+      <div class="cbox short"><canvas id="c-daily"></canvas></div>
+    </figure>
+  </div>
+  <details class="tables">
+    <summary>Tabella dei valori (anno × mese)</summary>
+    <div id="tbl-ym"></div>
+  </details>
+</section>
+
+<div id="tip" class="hidden"></div>
+<div id="loading">Caricamento dati…</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
