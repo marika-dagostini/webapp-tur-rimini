@@ -1,9 +1,3 @@
-"""
-01_extract_tur.py - estrae dal CSV Copernicus (14 GB) le sole righe variable == "TUR"
-e le salva in Parquet (lettura in streaming con pyarrow, poche colonne).
-
-Uso: python -I webapp_tur/python/01_extract_tur.py data/rimini_June_September.csv webapp_tur/work/tur.parquet
-"""
 import sys
 import time
 from pathlib import Path

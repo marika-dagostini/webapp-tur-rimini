@@ -1,4 +1,5 @@
 work/
+python/
 __pycache__/
 *.pyc
 .Rhistory
