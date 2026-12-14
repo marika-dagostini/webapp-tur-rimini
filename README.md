@@ -12,3 +12,13 @@ Cosa mostra:
   per mese;
 - grafici della fascia entro 100 m dalla costa: % mancanti per anno e per anno × mese, fasce per anno e per anno × mese, profilo con la distanza
   dalla costa, copertura giornaliera.
+
+> ### Fonte dei dati
+>
+>- **Prodotto:** Mediterranean Sea, Bio-Geo-Chemical, L4, monthly means and interpolated daily observation
+>- **ID prodotto:** `OCEANCOLOUR_MED_BGC_HR_L4_NRT_009_211`
+>- **DOI:** [10.48670/moi-00110](https://doi.org/10.48670/moi-00110)
+>- [Scheda del prodotto](https://data.marine.copernicus.eu/product/OCEANCOLOUR_MED_BGC_HR_L4_NRT_009_211/description)
+>- [Visualizzatore MyOcean](https://data.marine.copernicus.eu/viewer/expert?view=dataset&dataset=OCEANCOLOUR_MED_BGC_HR_L4_NRT_009_211)
+
+
