@@ -12,4 +12,3 @@ Cosa mostra:
   per mese;
 - grafici della fascia entro 100 m dalla costa: % mancanti per anno e per anno × mese, fasce per anno e per anno × mese, profilo con la distanza
   dalla costa, copertura giornaliera.
-poi apri http://localhost:8766.
