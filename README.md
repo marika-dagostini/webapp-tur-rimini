@@ -1,4 +1,4 @@
-# Torbidità (TUR) lungo la costa riminese: web app
+# Torbidità dell'acqua lungo la costa riminese: web app
 
 Mappa interattiva dei dati Copernicus Marine L4 (~100 m) di torbidità (TUR, FNU), giugno–settembre 2020–2026,
 per i pixel entro **3 km dalla costa** al largo dei comuni della provincia di Rimini
