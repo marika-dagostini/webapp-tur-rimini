@@ -1,8 +1,14 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
-*.py linguist-detectable=true
-*.js linguist-detectable=true
-*.html linguist-detectable=true
-*.css linguist-detectable=true
-*.json linguist-detectable=true
+# Include files at any directory depth in language statistics
+**/*.py linguist-detectable=true
+**/*.js linguist-detectable=true
+**/*.html linguist-detectable=true
+**/*.css linguist-detectable=true
+**/*.json linguist-detectable=true
+
+# Disable automatic exclusions
+* linguist-vendored=false
+* linguist-generated=false
+* linguist-documentation=false
